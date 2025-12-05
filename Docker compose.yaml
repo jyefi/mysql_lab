@@ -1,0 +1,55 @@
+services:
+
+  #BASE DE DATOS
+  mysql:
+    image: mysql:8.0.44-bookworm
+    container_name: mysql_lab 
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: classicmodels
+      MYSQL_INITDB_SKIP_TZINFO: "yes"
+    
+    #Habilitar esto en caso de utilizar un cliente externo para conectarse a la base de datos
+    # ports:
+    #   - "3306:3306"
+    
+    #Comentar esto en caso de utilizar un cliente externo para conectarse a la base de datos
+    expose:
+      - 3306
+
+    volumes:
+      - ./backup:/backup
+      # Persistencia de datos (descomentar para activar)
+      #- ./mysql_data:/var/lib/mysql
+
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  #CLIENTE WEB PARA GESTIONAR LA BASE DE DATOS
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: phpmyadmin_lab
+    environment:
+      PMA_HOST: mysql
+      PMA_USER: root
+      PMA_PASSWORD: root
+    ports:
+      - "80:80"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  #SERVICIO PARA RESTAURAR BACKUP (se ejecuta una sola vez y se detiene)
+  mysql_seed:
+      image: mysql:8.0.44-bookworm
+      container_name: mysql_seed
+      depends_on:
+        mysql:
+          condition: service_healthy
+      volumes:
+        - ./backup:/backup
+      entrypoint: [ "sh", "-c", "mysql -h mysql -u root -proot -D classicmodels < /backup/mysqlsampledatabase.sql && echo 'Backup restaurado correctamente'" ]
